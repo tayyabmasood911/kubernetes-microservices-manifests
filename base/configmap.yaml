@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: microservice-api-config
+  labels:
+    app: microservice-api
+data:
+  APP_ENV: "base"
+  LOG_LEVEL: "info"
+  PORT: "8080"

@@ -1,132 +1,87 @@
-# :rocket: Kubernetes Microservices Manifests
+# Kubernetes Microservices Manifests
 
 <p align="center">
-  <img src="docs/images/architecture-white.jpg" alt="Production Kubernetes Microservices Architecture" width="100%" style="border-radius: 8px; border: 1px solid #e2e8f0;" />
+  <img src="docs/images/architecture-white.jpg" alt="Kubernetes Microservices Architecture" width="100%" />
 </p>
 
-<div align="center">
+A Kustomize-based Kubernetes manifest template for a stateless HTTP microservice using `nginxinc/nginx-unprivileged:1.27.3-alpine`.
 
-[![Status](https://img.shields.io/badge/status-production--ready-brightgreen?style=for-the-badge&logo=git)]()
-[![Domain](https://img.shields.io/badge/domain-Kubernetes--and--GitOps-blueviolet?style=for-the-badge)]()
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=for-the-badge&logo=github)](https://github.com/tayyabmasood911/kubernetes-microservices-manifests/pulls)
-[![Security Hardened](https://img.shields.io/badge/security-hardened-red?style=for-the-badge&logo=shield)]()
+## Status & Verification Scope
 
-</div>
+- **Included & validated offline:** Kustomize `base/` and `overlays/{dev,staging,production}` render cleanly with `kubectl kustomize`, YAML parses cleanly, and `tests/test_validation.py` enforces security context, probe, port-matching, and `NetworkPolicy` invariants. CI runs `kubectl kustomize`, `kubeconform -strict`, and `pytest`.
+- **Not live-deployed:** These manifests have **not** been applied to or load-tested on a live Kubernetes cluster in this workspace. Replace placeholder hosts (`api*.example.com`), TLS secrets, and `base/secret.example.yaml` before deploying.
 
----
-
-## :memo: Executive Summary
-
-**Kubernetes Microservices Manifests** is an enterprise-grade production engineering implementation designed for mission-critical deployments. Built to meet stringent requirements for **99.99% availability**, zero-trust security boundaries, automated resilience, and seamless CI/CD delivery.
-
-Key operational outcomes:
-- **Resilience:** Multi-zone high availability with automated fault detection and recovery.
-- **Scalability:** Elastic horizontal scaling responsive to real-time workload demand.
-- **Security:** Strict adherence to least-privilege RBAC, encrypted communications, and zero committed secrets.
-- **Maintainability:** Modular, declarative configuration aligned with cloud-native industry standards.
-
----
-
-## :building_construction: System Architecture
-
-```text
-+-------------------------------------------------------------------------------+
-|                       Kubernetes Microservices Manifests Architecture Blueprint                    |
-|                                                                               |
-|   [Client Ingress] ===> [API Gateway / Traffic Router (TLS 1.3 / mTLS)]       |
-|                                     |                                         |
-|                                     v                                         |
-|                         [Core Workload Cluster]                               |
-|                         (Multi-Replica / Multi-AZ)                            |
-|                                     |                                         |
-|                 +-------------------+-------------------+                     |
-|                 |                                       |                     |
-|                 v                                       v                     |
-|     [Persistence & Storage Layer]           [Observability & Telemetry Engine]|
-|      (Encrypted at Rest / KMS)              (Prometheus / OTLP / OpenSearch)  |
-+-------------------------------------------------------------------------------+
-```
-
----
-
-## :sparkles: Key Enterprise Capabilities
-
-- :zap: **High Availability & Fault Tolerance:** Eliminates single points of failure via multi-node redundancy and health check probes.
-- :shield: **Zero-Trust Security Posture:** Enforces non-root runtime environments, ephemeral credentials, and automated vulnerability scanning.
-- :chart_with_upwards_trend: **Elastic Autoscaling:** Dynamic resource provisioning based on custom throughput, memory pressure, and queue depth.
-- :mag: **Full-Stack Observability:** Standardized structured telemetry, metrics instrumentation, and distributed request tracing.
-- :package: **GitOps & CI/CD Automation:** Infrastructure and configuration managed declaratively with automated testing and continuous deployment.
-
----
-
-## :file_folder: Repository Directory Structure
+## Repository Structure
 
 ```text
 .
-|-- config/              # Declarative configuration and environment definitions
-|-- src/                 # Production source code and manifests
-|-- scripts/             # Operational automation, setup, and maintenance scripts
-|-- tests/               # Comprehensive validation and unit test suites
-|-- LICENSE              # MIT Open Source License
-`-- README.md            # Enterprise architectural documentation
+|-- base/
+|   |-- namespace.yaml          # Restricted Pod Security labels
+|   |-- serviceaccount.yaml     # automountServiceAccountToken: false
+|   |-- configmap.yaml          # Non-sensitive runtime configuration
+|   |-- secret.example.yaml     # Placeholder example (excluded from kustomization.yaml)
+|   |-- deployment.yaml         # Non-root, readOnlyRootFilesystem, startup/readiness/liveness probes
+|   |-- service.yaml            # ClusterIP on port 8080 matching containerPort
+|   |-- ingress.yaml            # nginx ingress class + TLS section
+|   |-- hpa.yaml                # autoscaling/v2 (CPU & memory utilization)
+|   |-- pdb.yaml                # PodDisruptionBudget (minAvailable: 1)
+|   |-- resourcequota.yaml      # Namespace CPU/memory/pod quota
+|   |-- limitrange.yaml         # Default container requests/limits
+|   |-- network-policy.yaml     # Default deny-all + ingress-nginx:8080 + DNS(53) + HTTPS(443)
+|   `-- kustomization.yaml
+|-- overlays/
+|   |-- dev/                    # 1 replica, debug logging, smaller requests/limits
+|   |-- staging/                # 2 replicas, info logging
+|   `-- production/             # 3 replicas, warn logging, PDB minAvailable: 2
+|-- config/production.env.example
+|-- docs/images/
+|-- tests/test_validation.py
+|-- .github/workflows/ci.yml
+`-- Makefile
 ```
 
----
-
-## :zap: Quick Start & Deployment
+## Quick Start
 
 ### Prerequisites
-- Git `>= 2.40`
-- Docker Engine `>= 24.0` / Cloud CLI (AWS / GCP / Azure / Kubernetes)
 
-### Deployment Steps
+- `kubectl` (with built-in Kustomize v5+)
+- Python 3.10+ with `pyyaml` and `pytest` (for local validation)
+- An existing Kubernetes cluster with `ingress-nginx` controller and a CNI that enforces `NetworkPolicy` (e.g., Cilium or Calico) if deploying
+
+### Render & Validate Locally
+
 ```bash
-# 1. Clone the repository
-git clone https://github.com/tayyabmasood911/kubernetes-microservices-manifests.git
-cd kubernetes-microservices-manifests
+# Render manifests for an environment
+make render-dev
+make render-staging
+make render-prod
 
-# 2. Inspect and configure environment parameters
-cp config/example.env config/.env
+# Validate all Kustomize targets and YAML syntax
+make validate
 
-# 3. Validate configurations and syntax
-# Run linters, dry-run validations, or unit test suites
-
-# 4. Deploy workloads / infrastructure
-# Execute deployment manifests or container runtime
+# Run automated invariant checks
+make test
 ```
 
----
+### Apply to a Cluster
 
-## :gear: Configuration Reference
+```bash
+# Review rendered output first
+kubectl kustomize overlays/staging
 
-| Parameter | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `ENVIRONMENT` | string | `production` | Deployment environment target (`staging`, `production`) |
-| `LOG_LEVEL` | string | `info` | Structured logging verbosity (`debug`, `info`, `warn`, `error`) |
-| `METRICS_ENABLED` | boolean | `true` | Enables real-time Prometheus / OpenTelemetry telemetry export |
-| `TLS_MIN_VERSION` | string | `TLSv1.3` | Minimum allowable TLS protocol version for network traffic |
+# Apply (create TLS secret and any runtime secrets out-of-band first)
+kubectl apply -k overlays/staging
+```
 
----
+## Security Notes
 
-## :lock: Security, Compliance & Governance
+- `base/secret.example.yaml` contains placeholder values only and is intentionally **not** listed in `base/kustomization.yaml`. Manage real secrets with External Secrets Operator, Sealed Secrets, SOPS, or `kubectl create secret`.
+- Pods run as UID/GID `101` (`nginxinc/nginx-unprivileged`) with `readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`, `seccompProfile: RuntimeDefault`, and `automountServiceAccountToken: false`. Writable paths (`/var/cache/nginx`, `/var/run`, `/tmp`) use `emptyDir` volumes.
+- `base/network-policy.yaml` applies `default-deny-all` (Ingress + Egress) and explicitly allows:
+  - Ingress TCP `8080` from namespaces labeled `kubernetes.io/metadata.name: ingress-nginx`
+  - Egress UDP/TCP `53` to `kube-system` pods labeled `k8s-app: kube-dns`
+  - Egress TCP `443` to `0.0.0.0/0` excluding `169.254.169.254/32`
 
-1. **Least-Privilege Execution:** Services run under restricted service accounts with zero root permissions.
-2. **Encrypted Data In-Flight & At-Rest:** AES-256 / KMS envelope encryption for persistent state and TLS 1.3 for network transport.
-3. **Automated Supply Chain Security:** All dependencies and container images verified against CVE databases using Trivy and Semgrep.
-4. **Zero-Secret Guarantee:** No hardcoded tokens, passwords, or private keys exist in this codebase.
+## License
 
----
-
-## :bust_in_silhouette: Author & Maintainer
-
-**Tayyab Masood**  
-Cloud Solutions Architect & Senior DevOps Engineer  
-- :globe_with_meridians: **GitHub:** [@tayyabmasood911](https://github.com/tayyabmasood911)  
-- :scroll: **Certification:** AWS Certified Solutions Architect - Associate  
-
----
-
-## :page_facing_up: License
-
-This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the [MIT License](LICENSE).

@@ -1,0 +1,20 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: microservice-api
+spec:
+  tls:
+    - hosts:
+        - api.dev.example.com
+      secretName: microservice-api-dev-tls
+  rules:
+    - host: api.dev.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: microservice-api
+                port:
+                  number: 8080

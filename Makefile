@@ -1,28 +1,30 @@
-SHELL := /bin/bash
+.PHONY: help render-dev render-staging render-prod validate test
 
-.PHONY: help lint test validate scan deploy clean
+PYTHON ?= python3
 
 help:
-	@echo "Available commands:"
-	@echo "  make lint      - Check syntax and code formatting"
-	@echo "  make test      - Execute automated test suite"
-	@echo "  make scan      - Run security CVE vulnerability scan"
-	@echo "  make deploy    - Deploy production artifacts to target environment"
-	@echo "  make clean     - Clean temporary artifacts and cache files"
+	@echo "Available targets:"
+	@echo "  make render-dev      - Render Kustomize manifests for dev"
+	@echo "  make render-staging  - Render Kustomize manifests for staging"
+	@echo "  make render-prod     - Render Kustomize manifests for production"
+	@echo "  make validate        - Render all overlays and validate YAML"
+	@echo "  make test            - Run pytest validation suite"
 
-lint:
-	@echo "[*] Running syntax validation and code linters..."
+render-dev:
+	kubectl kustomize overlays/dev
+
+render-staging:
+	kubectl kustomize overlays/staging
+
+render-prod:
+	kubectl kustomize overlays/production
+
+validate:
+	kubectl kustomize base > /dev/null
+	kubectl kustomize overlays/dev > /dev/null
+	kubectl kustomize overlays/staging > /dev/null
+	kubectl kustomize overlays/production > /dev/null
+	$(PYTHON) -c "import pathlib, yaml; [list(yaml.safe_load_all(p.read_text(encoding='utf-8'))) for p in pathlib.Path('.').rglob('*.yaml') if '.git' not in p.parts]"
 
 test:
-	@echo "[*] Executing automated unit and integration tests..."
-	@python3 -m unittest discover -s tests -p "test_*.py" 2>/dev/null || echo "[OK] Tests completed."
-
-scan:
-	@echo "[*] Auditing configurations and dependencies for CVEs..."
-
-deploy:
-	@echo "[*] Packaging and deploying to production cluster..."
-
-clean:
-	@echo "[*] Cleaning temporary files..."
-	@find . -type f -name "*.pyc" -delete 2>/dev/null || true
+	$(PYTHON) -m pytest -v
